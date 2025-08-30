@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Simple Contacts & Notes Website</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: Arial, sans-serif; background: #f7f8fa; display: flex; height: 100vh; color: #333;
+    }
+    .sidebar {
+      width: 220px; background: #2c3e50; color: white; padding: 20px; display: flex; flex-direction: column; gap: 15px;
+    }
+    .sidebar button {
+      background: #34495e; border: none; color: white; font-size: 16px; padding: 12px; border-radius: 5px; cursor: pointer; text-align: left;
+      transition: background 0.3s ease;
+    }
+    .sidebar button:hover {
+      background: #3d566e;
+    }
+    main {
+      flex: 1; padding: 25px; background: white; overflow-y: auto;
+    }
+    h2 { margin-top: 0; }
+    .section { display: none; max-width: 600px; margin: 0 auto; }
+    .section.active { display: block; }
+    ul {
+      list-style: none; padding: 0; margin-top: 0 0 20px 0; border: 1px solid #ddd; border-radius: 5px;
+    }
+    ul li {
+      padding: 14px 20px; border-bottom: 1px solid #eee; position: relative;
+    }
+    ul li:last-child { border-bottom: none; }
+    .item-buttons {
+      position: absolute; right: 10px; bottom: 10px;
+      display: flex; gap: 8px;
+    }
+    .item-buttons button {
+      font-size: 14px; padding: 5px 10px; border: none; border-radius: 5px; cursor: pointer;
+    }
+    .item-buttons .edit-btn { background: #3498db; color: white; }
+    .item-buttons .delete-btn { background: #e74c3c; color: white; }
+    input[type="text"], textarea {
+      width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 5px; font-size: 16px;
+      font-family: inherit; resize: vertical;
+    }
+    button.submit-btn {
+      background: #3498db; border: none; color: white; padding: 12px 24px; font-size: 16px;
+      border-radius: 6px; cursor: pointer; transition: background 0.3s ease;
+    }
+    button.submit-btn:hover {
+      background: #2980b9;
+    }
+    .search-input {
+      width: 100%; padding: 10px; margin-bottom: 20px; border: 1px solid #ccc; border-radius: 5px; font-size: 16px;
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <button onclick="showSection('contact-list')">Contact List</button>
+    <button onclick="showSection('notes-list')">Notes</button>
+    <button onclick="showSection('add-contact')">Add Contact</button>
+    <button onclick="showSection('add-note')">Add Note</button>
+  </aside>
+  <main>
+    <section id="contact-list" class="section active">
+      <h2>Contact List</h2>
+      <input type="text" id="contactSearch" class="search-input" placeholder="Search contacts by name or phone" oninput="filterContacts()"/>
+      <ul id="contactList"></ul>
+    </section>
+    <section id="notes-list" class="section">
+      <h2>Notes</h2>
+      <input type="text" id="noteSearch" class="search-input" placeholder="Search notes by title" oninput="filterNotes()"/>
+      <ul id="notesList"></ul>
+    </section>
+    <section id="add-contact" class="section">
+      <h2>Add Contact</h2>
+      <form id="contactForm" onsubmit="saveContact(event)">
+        <input type="text" id="contactName" placeholder="Name" required />
+        <input type="text" id="contactPhone" placeholder="Phone" required />
+        <button type="submit" class="submit-btn">Save Contact</button>
+      </form>
+    </section>
+    <section id="add-note" class="section">
+      <h2>Add Note</h2>
+      <form id="noteForm" onsubmit="saveNote(event)">
+        <input type="text" id="noteTitle" placeholder="Title" required />
+        <textarea id="noteText" rows="5" placeholder="Write your note..." required></textarea>
+        <button type="submit" class="submit-btn">Save Note</button>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    let editingContactIndex = null;
+    let editingNoteIndex = null;
+
+    function showSection(id) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      resetForms();
+      if (id === 'contact-list') filterContacts();
+      if (id === 'notes-list') filterNotes();
+    }
+
+    function getContacts() {
+      return JSON.parse(localStorage.getItem('contacts')) || [];
+    }
+    function getNotes() {
+      return JSON.parse(localStorage.getItem('notes')) || [];
+    }
+    function saveContacts(contacts) {
+      localStorage.setItem('contacts', JSON.stringify(contacts));
+    }
+    function saveNotes(notes) {
+      localStorage.setItem('notes', JSON.stringify(notes));
+    }
+
+    function displayContacts(list) {
+      const contacts = list || getContacts();
+      const ul = document.getElementById('contactList');
+      ul.innerHTML = '';
+      if (contacts.length === 0) {
+        ul.innerHTML = '<li>No contacts found.</li>';
+        return;
+      }
+      contacts.forEach(({name, phone}, i) => {
+        const li = document.createElement('li');
+        li.textContent = `${name} - ${phone}`;
+        const btnDiv = document.createElement('div');
+        btnDiv.className = 'item-buttons';
+        const editBtn = document.createElement('button');
+        editBtn.textContent = 'Edit';
+        editBtn.className = 'edit-btn';
+        editBtn.onclick = () => editContact(i);
+        const delBtn = document.createElement('button');
+        delBtn.textContent = 'Delete';
+        delBtn.className = 'delete-btn';
+        delBtn.onclick = () => {
+          if(confirm(`Delete contact "${name}"?`)) deleteContact(i);
+        };
+        btnDiv.append(editBtn, delBtn);
+        li.appendChild(btnDiv);
+        ul.appendChild(li);
+      });
+    }
+    function displayNotes(list) {
+      const notes = list || getNotes();
+      const ul = document.getElementById('notesList');
+      ul.innerHTML = '';
+      if (notes.length === 0) {
+        ul.innerHTML = '<li>No notes found.</li>';
+        return;
+      }
+      notes.forEach(({title, content}, i) => {
+        const li = document.createElement('li');
+        li.innerHTML = `<strong>${title}</strong><br>${content.replace(/\n/g, '<br>')}`;
+        const btnDiv = document.createElement('div');
+        btnDiv.className = 'item-buttons';
+        const editBtn = document.createElement('button');
+        editBtn.textContent = 'Edit';
+        editBtn.className = 'edit-btn';
+        editBtn.onclick = () => editNote(i);
+        const delBtn = document.createElement('button');
+        delBtn.textContent = 'Delete';
+        delBtn.className = 'delete-btn';
+        delBtn.onclick = () => {
+          if(confirm(`Delete note "${title}"?`)) deleteNote(i);
+        };
+        btnDiv.append(editBtn, delBtn);
+        li.appendChild(btnDiv);
+        ul.appendChild(li);
+      });
+    }
+
+    function filterContacts() {
+      const query = document.getElementById('contactSearch').value.toLowerCase();
+      const filtered = getContacts().filter(c =>
+        c.name.toLowerCase().includes(query) || c.phone.toLowerCase().includes(query)
+      );
+      displayContacts(filtered);
+    }
+    function filterNotes() {
+      const query = document.getElementById('noteSearch').value.toLowerCase();
+      const filtered = getNotes().filter(n =>
+        n.title.toLowerCase().includes(query)
+      );
+      displayNotes(filtered);
+    }
+
+    function saveContact(e) {
+      e.preventDefault();
+      const name = document.getElementById('contactName').value.trim();
+      const phone = document.getElementById('contactPhone').value.trim();
+      if(!name || !phone) return;
+      const contacts = getContacts();
+      if(editingContactIndex !== null){
+        contacts[editingContactIndex] = {name, phone};
+        editingContactIndex = null;
+      } else {
+        contacts.push({name, phone});
+      }
+      saveContacts(contacts);
+      filterContacts();
+      resetForms();
+      showSection('contact-list');
+    }
+    function saveNote(e) {
+      e.preventDefault();
+      const title = document.getElementById('noteTitle').value.trim();
+      const content = document.getElementById('noteText').value.trim();
+      if(!title || !content) return;
+      const notes = getNotes();
+      if(editingNoteIndex !== null){
+        notes[editingNoteIndex] = {title, content};
+        editingNoteIndex = null;
+      } else {
+        notes.push({title, content});
+      }
+      saveNotes(notes);
+      filterNotes();
+      resetForms();
+      showSection('notes-list');
+    }
+
+    function editContact(i){
+      const contacts = getContacts();
+      const c = contacts[i];
+      editingContactIndex = i;
+      showSection('add-contact');
+      document.getElementById('contactName').value = c.name;
+      document.getElementById('contactPhone').value = c.phone;
+    }
+
+    function editNote(i){
+      const notes = getNotes();
+      const n = notes[i];
+      editingNoteIndex = i;
+      showSection('add-note');
+      document.getElementById('noteTitle').value = n.title;
+      document.getElementById('noteText').value = n.content;
+    }
+
+    function deleteContact(i){
+      const contacts = getContacts();
+      contacts.splice(i,1);
+      saveContacts(contacts);
+      filterContacts();
+    }
+    function deleteNote(i){
+      const notes = getNotes();
+      notes.splice(i,1);
+      saveNotes(notes);
+      filterNotes();
+    }
+
+    function resetForms(){
+      document.getElementById('contactForm').reset();
+      document.getElementById('noteForm').reset();
+      editingContactIndex = null;
+      editingNoteIndex = null;
+    }
+
+    window.onload = function(){
+      filterContacts();
+      filterNotes();
+      showSection('contact-list');
+    };
+  </script>
+</body>
+</html>
